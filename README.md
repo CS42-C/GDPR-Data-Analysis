@@ -1,5 +1,9 @@
 # GDPR & Data Protection Dashboard
 
+> **Try the playable version:** [https://cs42-c.github.io/GDPR-Data-Analysis/](https://cs42-c.github.io/GDPR-Data-Analysis/)  
+> An interactive web rebuild of the report that runs in any browser, no Power BI needed. Source in [`docs/`](docs/).
+
+
 **Multi-Domain GDPR Compliance Analysis — Power BI, SQL & Legal Analysis**  
 Period: January 2022 – December 2024 | 3 Years | 6 Compliance Domains | 1,480 Records
 

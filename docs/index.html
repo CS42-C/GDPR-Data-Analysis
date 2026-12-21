@@ -1,0 +1,276 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GDPR and data protection dashboard</title>
+<meta name="claude:search" content="An interactive GDPR compliance dashboard across six domains: breach notification, data subject requests, fines and regulatory actions, audit findings and processing activities, each mapped to a GDPR article. Visitors filter by year and department, click any bar, slice or country to drill down, and open individual breaches, fines and processing activities. A web rebuild of a Power BI report with an indigo header, side navigation and status-coloured tiles.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light;--bg:#fff;--soft:#f4f5fb;--ink:#14162b;--mute:#5a5f78;--line:#e2e4ef;--hdr:#1f2a8c;--c1:#1a237e;--c2:#c62828;--green:#2e7d32;--red:#c62828;--orange:#ef6c00;--amber:#f9a825;--sky:#64b5f6;--dark:#3a3a3a}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:15.5px/1.5 "Schibsted Grotesk",system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{margin:0;line-height:1.1}
+button,select,input{font:inherit;color:inherit}
+:focus-visible{outline:3px solid var(--amber);outline-offset:2px}
+.scroll{overflow-x:auto}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.top{background:var(--hdr);color:#fff;display:flex;align-items:center;gap:16px;flex-wrap:wrap;padding:12px max(2vw,16px)}
+.top h1{font-size:clamp(20px,2.3vw,26px);font-weight:800}
+.top small{display:block;font-size:12.5px;opacity:.8;font-weight:500}
+.top .pg{margin-left:auto;font-size:clamp(17px,1.8vw,22px);font-weight:600}
+.top a{color:#c9cff5;font-size:13.5px}
+.shell{display:grid;grid-template-columns:200px minmax(0,1fr);min-height:calc(100vh - 64px)}
+.side{background:var(--hdr);color:#fff;padding:16px 14px;display:flex;flex-direction:column;gap:18px}
+.side nav{display:grid;gap:6px}
+.side nav a{display:flex;align-items:center;min-height:40px;padding:0 12px;border:1px solid #5a63b8;border-radius:6px;color:#fff;text-decoration:none;font-size:14.5px;font-weight:600}
+.side nav a[aria-current=page]{background:#fff;color:var(--hdr)}
+.side h3{font-size:13px;font-weight:600;opacity:.8;margin-bottom:6px}
+.yrs{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.yrs button{min-height:36px;border:1px solid #5a63b8;background:none;color:#fff;border-radius:6px;cursor:pointer;font-weight:600;font-size:14px}
+.yrs button[aria-pressed=true]{background:#fff;color:var(--hdr)}
+.side select{width:100%;min-height:40px;border-radius:6px;border:0;padding:0 8px;font-size:16px;color:var(--ink)}
+#reset{min-height:40px;border:1px solid #5a63b8;background:none;color:#fff;border-radius:6px;cursor:pointer;font-weight:600}
+.pills{display:flex;flex-wrap:wrap;gap:6px}
+.pills button{min-height:32px;border:0;background:#fff;color:var(--hdr);border-radius:999px;padding:0 10px;font-size:13px;font-weight:600;cursor:pointer;text-align:left}
+.pills button::after{content:" ×"}
+@media(max-width:860px){.shell{grid-template-columns:1fr}.side{flex-direction:row;flex-wrap:wrap;gap:12px;align-items:flex-start}.side nav{display:flex;overflow-x:auto;width:100%}.side nav a{flex:none}.side>div{flex:1 1 160px}}
+</style>
+<header class="top"><div><h1>GDPR &amp; Data Protection Dashboard</h1><small>by Francisco Costa</small></div><div class="pg" id="pgName">Overview</div><a href="https://github.com/CS42-C/GDPR-Data-Analysis">Code and data</a></header>
+<div class="shell">
+<aside class="side">
+<nav aria-label="Report pages"><a href="#overview">Overview</a><a href="#breaches">Breaches</a><a href="#requests">DSAR</a><a href="#fines">Fines</a><a href="#audit">Audit</a><a href="#processing">Register</a></nav>
+<div><h3>Year</h3><div class="yrs" id="fYear"></div></div>
+<div><h3>Department</h3><select id="fDept"><option value="">All departments</option></select></div>
+<div><div class="pills" id="pills" aria-live="polite"></div></div>
+<button id="reset" type="button">Reset filters</button>
+</aside>
+
+<style>
+main{padding:18px max(2vw,16px) 40px;background:var(--bg)}
+#loading{color:var(--mute);padding:30px 0}
+.tiles{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-bottom:14px}
+@media(max-width:620px){.tiles{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.tile{border-radius:14px;padding:12px 14px;color:#fff;text-align:center;min-height:92px;display:flex;flex-direction:column;justify-content:center}
+.tile small{font-size:14.5px;font-weight:700}
+.tile small.i{font-style:italic}
+.tile b{font-size:clamp(20px,2.2vw,28px);font-weight:600;line-height:1.25}
+.tile em{font-style:normal;font-size:12.5px;opacity:.9}
+.insight{background:var(--soft);border-left:4px solid var(--hdr);padding:10px 14px;margin-bottom:14px;font-size:15.5px}
+.grid{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:14px}
+.card{background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:14px;grid-column:span 6}
+.card.w4{grid-column:span 4}.card.w8{grid-column:span 8}.card.w12{grid-column:span 12}.card.w5{grid-column:span 5}.card.w7{grid-column:span 7}
+@media(max-width:1060px){.card,.card.w4,.card.w8,.card.w5,.card.w7{grid-column:span 12}}
+.card h2{font-size:16px;font-weight:700}
+.card .sub{font-size:13px;color:var(--mute);margin:2px 0 10px}
+.legend{display:flex;gap:14px;flex-wrap:wrap;font-size:13px;color:var(--mute);margin-bottom:6px}
+.legend i,.dk i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:5px}
+.bars{display:grid;gap:5px}
+.bar{display:grid;grid-template-columns:minmax(90px,11em) minmax(0,1fr) auto;gap:10px;align-items:center;background:none;border:0;padding:2px 4px;border-radius:5px;text-align:left;cursor:pointer;font-size:13.5px}
+.bar:hover{background:var(--soft)}.bar.on{background:#e3e6fa}
+.bar .t{height:15px;display:flex}.bar .t i{display:block;height:100%}
+.bar .v{font-size:13px;color:var(--mute);font-variant-numeric:tabular-nums;white-space:nowrap}
+.pairs .bar{grid-template-columns:minmax(90px,11em) minmax(0,1fr)}
+.t2{display:grid;gap:2px;padding-right:64px}.t2 i{display:block;height:12px;position:relative;min-width:2px}.t2 b{position:absolute;left:calc(100% + 6px);top:-3px;font-size:12px;font-weight:500;color:var(--mute);white-space:nowrap}
+.donut{display:flex;gap:16px;align-items:center;flex-wrap:wrap}.donut svg{width:170px;max-width:100%}
+.dl{display:grid;gap:2px}.dk{display:flex;align-items:center;gap:4px;border:0;background:none;padding:3px 6px;border-radius:5px;font-size:13.5px;cursor:pointer;text-align:left}.dk b{margin-left:auto;padding-left:12px;font-weight:600}.dk.on{background:#e3e6fa}
+svg text{font:12px "Schibsted Grotesk",system-ui,sans-serif;fill:var(--mute)}
+svg .grid{stroke:#e6e8f0}svg .target{stroke:var(--red);stroke-dasharray:5 4}svg .tl{fill:var(--red)}
+.chart{width:100%;display:block}
+.map svg{width:100%;height:auto;background:#f4f6fb;border-radius:8px}
+.map path.cty{cursor:pointer}.map path.cty:hover,.map path.on{stroke:var(--ink);stroke-width:2}
+table{border-collapse:collapse;width:100%;font-size:13.5px}
+th,td{padding:7px 9px;border-bottom:1px solid var(--line);text-align:left;white-space:nowrap}
+th{background:var(--hdr);color:#fff;font-weight:600;cursor:pointer;position:sticky;top:0}
+td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
+tbody tr{cursor:pointer}tbody tr:hover{background:var(--soft)}
+td.no{background:#fde2e4;color:#8a1c1c;text-align:center}td.yes{background:#e4f3e5;color:#1b5e20;text-align:center}
+.bad{color:var(--red);font-weight:600}.ok{color:var(--green);font-weight:600}
+.tw{max-height:460px;overflow:auto;border:1px solid var(--line);border-radius:8px}
+.more{min-height:40px;margin-top:10px;border:1px solid var(--line);background:var(--soft);border-radius:8px;padding:0 14px;font-weight:600;cursor:pointer}
+.note{font-size:12.5px;color:var(--mute);margin-top:8px}
+.tip{position:fixed;pointer-events:none;background:var(--hdr);color:#fff;font-size:13px;padding:6px 9px;border-radius:6px;z-index:9;display:none;max-width:270px}
+</style>
+<main id="main"><p id="loading">Loading data…</p><div id="view"></div>
+<p class="note">Synthetic data for a portfolio project: a fictional organisation across 10 departments and 10 countries, January 2022 to December 2024. Rebuilt for the web from the original Power BI report. Targets are set against GDPR deadlines and EDPB guidance as in the original.</p></main>
+</div>
+
+<style>
+#drawer{position:fixed;inset:0 0 0 auto;width:min(440px,100%);background:#fff;box-shadow:-10px 0 40px rgba(0,0,0,.2);z-index:10;padding:22px;overflow:auto;display:none}
+#drawer.open{display:block}
+#drawer h2{font-size:22px;margin-bottom:4px;color:var(--hdr)}
+#drawer .x{position:absolute;right:12px;top:12px;min-width:44px;min-height:44px;border:0;background:var(--soft);border-radius:10px;font-size:20px;cursor:pointer}
+.tl{list-style:none;padding:0;margin:14px 0}
+.tl li{display:grid;grid-template-columns:100px 1fr;gap:10px;padding:7px 0 7px 14px;border-left:3px solid var(--line);position:relative}
+.tl li::before{content:"";position:absolute;left:-7px;top:12px;width:11px;height:11px;border-radius:50%;background:var(--hdr)}
+.tl small{color:var(--mute)}
+dl.kv{display:grid;grid-template-columns:auto 1fr;gap:6px 14px;margin:10px 0}
+dl.kv dt{color:var(--mute)}dl.kv dd{margin:0;font-weight:600;text-align:right}
+</style>
+<aside id="drawer" aria-label="Record detail"><button class="x" id="dx" aria-label="Close">×</button><div id="dbody"></div></aside>
+
+<script src="d3.min.js"></script>
+<script src="kit.js"></script>
+<script>
+{
+const {$,esc,eur,pct,num,dec,sum,avg,group,bars,pairs,donut,line,legend,byMonth}=K;
+const C={navy:"#1a237e",red:"#c62828",green:"#2e7d32",orange:"#ef6c00",amber:"#f9a825",sky:"#64b5f6",dark:"#3a3a3a",mid:"#3949ab",lite:"#90caf9"};
+const SEV={"Critical":C.red,"High":C.orange,"Medium":C.navy,"Low":C.sky};
+const YC=[C.sky,C.navy,C.orange];
+const TARGET={b72:.9,dsar:.95,rem:.8,pa:.9,dpia:1};
+const PAGES={overview:"Overview",breaches:"Breach Analysis (Art. 33)",requests:"Subject Rights Requests (Art. 12)",fines:"Fine Exposure & Regulatory Actions (Art. 83)",audit:"Audit Findings & Risk Assessment (Art. 24)",processing:"Processing Activities (Art. 30)"};
+const page=()=>PAGES[location.hash.slice(1)]?location.hash.slice(1):"overview";
+let B=[],Q=[],P=[],A=[],AU=[],GEO=null;
+const F={year:"",dept:"",sev:"",btype:"",country:"",rtype:"",outcome:"",auth:"",article:"",fcountry:"",appeal:"",risk:"",ftype:"",basis:"",cat:""};
+const LBL={sev:"Severity",btype:"Breach type",country:"Country",rtype:"Request type",outcome:"Outcome",auth:"Authority",article:"Article",fcountry:"Fined in",appeal:"Appeal",risk:"Risk",ftype:"Finding",basis:"Lawful basis",cat:"Data category"};
+const S={sort:{},shown:{}};
+const yr=(d)=>!F.year||(d&&d.slice(0,4)===F.year);
+const dp=r=>!F.dept||r.Department===F.dept;
+const fb=(skip)=>B.filter(r=>yr(r.DetectionDate)&&dp(r)&&(skip==="sev"||!F.sev||r.Severity===F.sev)&&(skip==="btype"||!F.btype||r.BreachType===F.btype)&&(skip==="country"||!F.country||r.Country===F.country));
+const fq=(skip)=>Q.filter(r=>yr(r.RequestDate)&&dp(r)&&(skip==="rtype"||!F.rtype||r.RequestType===F.rtype)&&(skip==="outcome"||!F.outcome||r.Outcome===F.outcome));
+const fa=(skip)=>A.filter(r=>yr(r.IssueDate)&&dp(r)&&(skip==="auth"||!F.auth||r.SupervisoryAuth===F.auth)&&(skip==="article"||!F.article||r.ArticleBreached===F.article)&&(skip==="fcountry"||!F.fcountry||r.Country===F.fcountry)&&(skip==="appeal"||!F.appeal||r.AppealOutcome===F.appeal));
+const fu=(skip)=>AU.filter(r=>yr(r.AuditDate)&&dp(r)&&(skip==="risk"||!F.risk||r.RiskLevel===F.risk)&&(skip==="ftype"||!F.ftype||r.FindingType===F.ftype));
+const fp=(skip)=>P.filter(r=>yr(r.LastReviewDate)&&dp(r)&&(skip==="basis"||!F.basis||r.LawfulBasis===F.basis)&&(skip==="cat"||!F.cat||r.DataCategory===F.cat));
+const years=()=>F.year?[F.year]:["2022","2023","2024"];
+const ycol=()=>F.year?[C.navy]:YC;
+const tile=(l,v,c,{i,e}={})=>`<div class="tile" style="background:${c}"><small class="${i?"i":""}">${l}</small><b>${v}</b>${e?`<em>${e}</em>`:""}</div>`;
+const status=(v,t)=>v>=t?C.green:v>=t-.15?C.orange:C.red;
+const card=(w,t,s,b)=>`<section class="card ${w}"><h2>${t}</h2>${s?`<p class="sub">${s}</p>`:""}${b}</section>`;
+const count=(rows,k,order)=>{const m=[...group(rows,k)].map(([kk,v])=>({k:kk,v:v.length}));return order?order.map(o=>m.find(x=>x.k===o)||{k:o,v:0}):m.sort((a,b)=>b.v-a.v)};
+const sevOrder=["Critical","High","Medium","Low"];
+
+function tableHTML(id,rows,cols,{rowKey,limit=25}={}){
+ const st=S.sort[id]||{k:cols[0][0],d:1};const shown=S.shown[id]||limit;
+ const list=[...rows].sort((a,b)=>{const x=a[st.k],y=b[st.k];return(x>y?1:x<y?-1:0)*st.d});
+ return `<div class="tw"><table id="${id}"><thead><tr>${cols.map(([k,l,cls])=>`<th class="${cls||""}" data-sort="${k}" data-t="${id}">${l}${st.k===k?(st.d>0?" ↑":" ↓"):""}</th>`).join("")}</tr></thead><tbody>${list.slice(0,shown).map(r=>`<tr data-open="${id}" data-id="${esc(r[rowKey])}">${cols.map(([k,l,cls,f])=>{const v=r[k];return f==="flag"?`<td class="${v?"yes":"no"}">${v?"Yes":"No"}</td>`:f==="yn"?`<td>${v?"Yes":"No"}</td>`:f==="dpia"?(r.DPIARequired?`<td class="${v?"yes":"no"}">${v?"Done":"Missing"}</td>`:`<td>Not needed</td>`):`<td class="${cls||""}">${esc(f?f(v,r):v??"–")}</td>`}).join("")}</tr>`).join("")}</tbody></table></div>${list.length>shown?`<button class="more" data-more="${id}" type="button">Show 25 more of ${list.length-shown}</button>`:""}`;
+}
+
+const V={};
+V.overview=()=>{
+ const b=fb(),q=fq().filter(r=>r.Completed),c72=avg(b,"Within72Hours"),cd=avg(q,"Within30Days"),u=fu(),rem=avg(u,"Remediated");
+ const crit=b.filter(r=>r.Severity==="Critical").length;
+ const sev=count(b,"Severity",sevOrder).map(d=>({...d,c:SEV[d.k]}));
+ return `<div class="insight">${b.length?`Breach notification is the weakest domain: <b>${pct(c72)}</b> of breaches were reported within 72 hours, against a 90% target. Subject requests met the 30-day deadline <b>${pct(cd)}</b> of the time.`:"No records match these filters."}</div>
+ <div class="tiles">${tile("Total Breaches",num(b.length),C.navy)}${tile("Critical Breaches",num(crit),C.red)}${tile("72Hr Compliance",(c72>=TARGET.b72?"✓ Compliant":"✕ Non-Compliant"),status(c72,TARGET.b72),{i:1,e:pct(c72)+" within 72 hours"})}${tile("DSAR Status",(cd>=TARGET.dsar?"✓ Compliant":"✕ Non-Compliant"),status(cd,TARGET.dsar),{i:1,e:pct(cd)+" within 30 days"})}
+ ${tile("Total Subjects Affected",(sum(b,"SubjectsAffected")/1e6).toFixed(2)+"M",C.dark)}${tile("Open Incidents",num(b.filter(r=>!r.Resolved).length),C.red)}${tile("Fine Exposure",eur(sum(b,"FineAmountEUR")),C.red,{e:"fines linked to breaches"})}${tile("Remediation Status",rem>=TARGET.rem?"✓ On Track":"⚠ Review Needed",rem>=TARGET.rem?C.green:C.orange,{i:1,e:pct(rem)+" of audit findings closed"})}</div>
+ <div class="grid">${card("w7","Breaches by department","Click a department to filter every page.",bars(count(b,"Department"),{key:"dept",on:F.dept,color:C.navy}))}
+ ${card("w5","Severity split","Click a severity to filter.",donut(sev,{key:"sev",on:F.sev}))}
+ ${card("w12","Monthly breach trend","Breaches detected per month.",legend(years().map((y,i)=>[y,ycol()[i]]))+`<svg class="chart" id="l1"></svg>`)}</div>`};
+V.overview.after=()=>line("l1",byMonth(fb(),"DetectionDate",years(),g=>g.length,ycol()),num);
+
+V.breaches=()=>{
+ const b=fb(),c72=avg(b,"Within72Hours"),on=b.filter(r=>r.Within72Hours).length;
+ const bySev=sevOrder.map(s=>{const g=fb("sev").filter(r=>r.Severity===s);return{k:s,a:g.filter(r=>r.Within72Hours).length,b:g.filter(r=>!r.Within72Hours).length}});
+ const low=bySev.find(x=>x.k==="Low"),hi=bySev.find(x=>x.k==="High");
+ return `<div class="insight">${b.length?`Escalation works for visible incidents but not routine ones: <b>${pct(hi.a/(hi.a+hi.b))}</b> of high-severity breaches were notified on time, against <b>${pct(low.a/(low.a+low.b))}</b> for low severity. The 72-hour clock runs from awareness, whatever the severity.`:"No breaches match these filters."}</div>
+ <div class="tiles">${tile("72hr Compliance Rate",pct(c72,2),status(c72,TARGET.b72),{i:1})}${tile("Notified On Time",num(on),C.green)}${tile("Notified Late",num(b.length-on),C.red,{i:1})}${tile("Avg Notification Hours",dec(avg(b,"NotificationHours"),2),C.red,{i:1,e:"limit is 72"})}</div>
+ <div class="grid">${card("w6","72hr compliance by severity","Click a severity to filter.",legend([["Notified within 72hrs",C.green],["Notified late",C.red]])+pairs(bySev,{key:"sev",on:F.sev,c1:C.green,c2:C.red}))}
+ ${card("w6","Breaches by type","Click a type to filter.",bars(count(fb("btype"),"BreachType"),{key:"btype",on:F.btype,color:C.red}))}
+ ${card("w7","Monthly 72hr compliance trend","Share notified within 72 hours.",legend(years().map((y,i)=>[y,ycol()[i]]))+`<svg class="chart" id="l2"></svg>`)}
+ ${card("w5","Breach distribution by country","Darker means more breaches. Click a country to filter.",`<div class="map"><svg id="map" viewBox="0 0 800 560"></svg></div>`)}
+ ${card("w12","Breach register","Click a column to sort and a row to open the breach.",tableHTML("tb",b,[["BreachID","ID"],["DetectionDate","Detected"],["Severity","Severity"],["BreachType","Type"],["Department","Department"],["Country","Country"],["NotificationHours","Hours to notify","n",(v)=>v+(v>72?" (late)":"")],["SubjectsAffected","Subjects","n",v=>num(v)],["Resolved","Status","",v=>v?"Resolved":"Open"]],{rowKey:"BreachID"}))}</div>`};
+V.breaches.after=()=>{line("l2",byMonth(fb(),"DetectionDate",years(),g=>g.length?avg(g,"Within72Hours")*100:NaN,ycol()),v=>Math.round(v)+"%",{max:100,target:90});
+ const vals={};for(const[k,v]of group(fb("country"),"Country"))vals[k]=v.length;K.choro("map",GEO,vals,{nameMap:{UK:"United Kingdom"},key:"country",on:F.country,color:["#ffcdd2","#b71c1c"]})};
+
+V.requests=()=>{
+ const q=fq(),done=q.filter(r=>r.Completed),cd=avg(done,"Within30Days");
+ const dep=[...group(fq(),"Department")].map(([k,v])=>{const d=v.filter(r=>r.Completed);const r=avg(d,"Within30Days");return{k,v:r,c:r>=.7?C.green:r>=.6?C.orange:C.red}}).sort((a,b)=>b.v-a.v);
+ const OC={"Fulfilled":C.green,"Partially Fulfilled":C.orange,"Refused — No Data Found":C.mid,"Refused — Exemption Applied":C.lite,"Pending":C.navy};
+ return `<div class="insight">${q.length?`<b>${pct(1-cd)}</b> of completed requests missed the 30-day deadline in Art. 12(3); no department reaches the 95% target. Average response time is <b>${dec(avg(done,"ResponseDays"),1)} days</b>.`:"No requests match these filters."}</div>
+ <div class="tiles">${tile("Total Requests",num(q.length),C.navy,{i:1})}${tile("Completed",num(done.length),C.green)}${tile("Pending",num(q.length-done.length),C.orange)}${tile("30-Day Compliance",pct(cd,2),status(cd,TARGET.dsar),{i:1,e:"of completed requests"})}</div>
+ <div class="grid">${card("w7","Requests by type","Click a type to filter.",bars(count(fq("rtype"),"RequestType"),{key:"rtype",on:F.rtype,color:C.navy}))}
+ ${card("w5","Request outcomes","Click an outcome to filter.",donut(count(fq("outcome"),"Outcome").map(d=>({...d,c:OC[d.k]||C.dark})),{key:"outcome",on:F.outcome}))}
+ ${card("w6","30-day compliance by department","Share of completed requests answered within 30 days. Click to filter.",bars(dep,{key:"dept",on:F.dept,fmt:v=>pct(v),max:1}))}
+ ${card("w6","Monthly request volume","Requests received per month.",legend(years().map((y,i)=>[y,ycol()[i]]))+`<svg class="chart" id="l3"></svg>`)}</div>`};
+V.requests.after=()=>line("l3",byMonth(fq(),"RequestDate",years(),g=>g.length,ycol()),num);
+
+V.fines=()=>{
+ const a=fa(),iss=sum(a,"FineAmountEUR"),fin=sum(a,"FinalAmountEUR"),ap=avg(a,"Appealed");
+ const auth=[...group(fa("auth"),"SupervisoryAuth")].map(([k,v])=>({k,v:sum(v,"FinalAmountEUR")})).sort((x,y)=>y.v-x.v);
+ const art=count(fa("article"),"ArticleBreached").map(d=>({...d,l:d.k.split(" - ")[0]+" "+(d.k.split(" - ")[1]||"")}));
+ const ctry=[...group(fa("fcountry"),"Country")].map(([k,v])=>({k,a:sum(v,"FineAmountEUR"),b:sum(v,"FinalAmountEUR")})).sort((x,y)=>y.a-x.a);
+ const AO={"Pending":C.sky,"Reduced":C.green,"Upheld":C.red};
+ const appealed=a.filter(r=>r.Appealed);
+ return `<div class="insight">${a.length?`Appeals reduced total fines by <b>${eur(iss-fin)}</b>. ${pct(ap)} of actions were appealed; ${appealed.filter(r=>r.AppealOutcome==="Reduced").length} of ${appealed.length} appeals so far ended in a reduction.`:"No regulatory actions match these filters."}</div>
+ <div class="tiles">${tile("Total Fines Issued",eur(iss),C.red,{i:1})}${tile("Final Amount",eur(fin),C.orange)}${tile("Saved via Appeals",eur(iss-fin),C.green,{i:1})}${tile("Appeal Rate",pct(ap,2),C.navy,{i:1})}</div>
+ <div class="grid">${card("w6","Fines by supervisory authority","Final amount. Click an authority to filter.",bars(auth,{key:"auth",on:F.auth,fmt:eur,color:C.red}))}
+ ${card("w6","Most frequently breached articles","Number of actions. Click an article to filter.",bars(art,{key:"article",on:F.article,color:C.navy}))}
+ ${card("w8","Issued vs final fine by country","Click a country to filter.",legend([["Issued",C.red],["Final",C.orange]])+pairs(ctry,{key:"fcountry",on:F.fcountry,fmt:eur,c1:C.red,c2:C.orange}))}
+ ${card("w4","Appeal outcomes","Appealed actions. Click to filter.",donut(count(appealed,"AppealOutcome").map(d=>({...d,c:AO[d.k]||C.dark})),{key:"appeal",on:F.appeal}))}
+ ${card("w12","Regulatory actions","Click a row to open the action.",tableHTML("ta",a,[["ActionID","ID"],["IssueDate","Issued"],["SupervisoryAuth","Authority"],["Country","Country"],["ArticleBreached","Article"],["FineAmountEUR","Fine issued","n",v=>eur(v)],["AppealOutcome","Appeal","",(v,r)=>r.Appealed?v:"Not appealed"],["FinalAmountEUR","Final","n",v=>eur(v)]],{rowKey:"ActionID"}))}</div>`};
+
+V.audit=()=>{
+ const u=fu(),out=u.filter(r=>!r.Remediated).length,rem=avg(u,"Remediated"),rec=avg(u,"Recurring");
+ const RC={"Critical":C.red,"High":C.orange,"Medium":C.amber,"Low":C.sky};
+ const dep=[...group(fu(),"Department")].map(([k,v])=>({k,a:v.filter(r=>r.Remediated).length,b:v.filter(r=>!r.Remediated).length})).sort((x,y)=>y.b-x.b);
+ return `<div class="insight">${u.length?`<b>${num(out)}</b> findings are still open, and <b>${pct(rec)}</b> keep coming back. Under Art. 83(2)(d), repeated failures to act on known findings weigh against the organisation in any investigation.`:"No findings match these filters."}</div>
+ <div class="tiles">${tile("Total Findings",num(u.length),C.navy,{i:1})}${tile("Outstanding",num(out),C.red)}${tile("Remediation Rate",pct(rem,2),status(rem,TARGET.rem),{i:1,e:"target 80%"})}${tile("Recurring Rate",pct(rec,2),C.red,{i:1,e:"findings seen before"})}</div>
+ <div class="grid">${card("w6","Findings by risk level","Click a level to filter.",bars(count(fu("risk"),"RiskLevel",["Critical","High","Medium","Low"]).map(d=>({...d,c:RC[d.k]})),{key:"risk",on:F.risk}))}
+ ${card("w6","Remediated vs outstanding by department","Click a department to filter.",legend([["Remediated",C.green],["Outstanding",C.red]])+pairs(dep,{key:"dept",on:F.dept,c1:C.green,c2:C.red}))}
+ ${card("w6","Most common finding types","Click a type to filter.",bars(count(fu("ftype"),"FindingType"),{key:"ftype",on:F.ftype,color:C.navy}))}
+ ${card("w6","Monthly findings trend","Findings raised and later remediated, by audit month.",legend([["Total findings",C.red],["Remediated",C.green]])+`<svg class="chart" id="l4"></svg>`)}</div>`};
+V.audit.after=()=>{const u=fu();const mon=m=>u.filter(r=>+r.AuditDate.slice(5,7)===m+1);line("l4",[{name:"Total findings",color:C.red,v:K.MON.map((_,m)=>mon(m).length)},{name:"Remediated",color:C.green,v:K.MON.map((_,m)=>mon(m).filter(r=>r.Remediated).length)}],num)};
+
+V.processing=()=>{
+ const p=fp(),comp=avg(p,"Compliant"),req=p.filter(r=>r.DPIARequired),dpia=avg(req,"DPIACompleted"),xb=p.filter(r=>r.CrossBorderTransfer).length;
+ const CC=["#1a237e","#3949ab","#64b5f6","#c62828","#ef6c00","#f9a825","#2e7d32","#6d4c41"];
+ const cats=count(fp("cat"),"DataCategory").map((d,i)=>({...d,c:CC[i%8]}));
+ const missing=req.filter(r=>!r.DPIACompleted).length;
+ return `<div class="insight">${p.length?`<b>${num(missing)}</b> activities need a DPIA under Art. 35 and do not have one, so they cannot lawfully continue as they are. <b>${pct(comp)}</b> of activities are compliant overall.`:"No activities match these filters."}</div>
+ <div class="tiles">${tile("Total Activities",num(p.length),C.navy,{i:1})}${tile("Compliance Rate",pct(comp,2),status(comp,TARGET.pa))}${tile("DPIA Completion",pct(dpia,2),status(dpia,TARGET.dpia),{i:1,e:"of required DPIAs"})}${tile("Cross-Border Transfers",num(xb),C.orange,{i:1})}</div>
+ <div class="grid">${card("w7","Lawful basis breakdown","Click a basis to filter.",bars(count(fp("basis"),"LawfulBasis"),{key:"basis",on:F.basis,color:C.navy}))}
+ ${card("w5","Data categories processed","Click a category to filter.",donut(cats,{key:"cat",on:F.cat}))}
+ ${card("w12","Record of processing activities","The Art. 30 register. Red cells need action. Click a row to open the activity.",tableHTML("tp",p,[["ActivityID","Activity"],["Department","Department"],["DataCategory","Data category"],["LawfulBasis","Lawful basis"],["DPIARequired","DPIA required","","yn"],["DPIACompleted","DPIA","","dpia"],["CrossBorderTransfer","Cross-border","","yn"],["TransferMechanism","Mechanism","",v=>v||"–"],["Compliant","Compliant","","flag"],["NextReviewDate","Next review"]],{rowKey:"ActivityID"}))}</div>`};
+
+const D={
+ tb:id=>{const r=B.find(x=>x.BreachID===id);return `<h2>${esc(r.BreachID)}</h2><p>${esc(r.Severity)} severity · ${esc(r.BreachType)} · ${esc(r.Department)}</p><ol class="tl"><li><b>${esc(r.DetectionDate)}</b><span>Detected<br><small>${esc(r.DataCategory)}, ${num(r.SubjectsAffected)} subjects</small></span></li><li><b>${esc(r.NotificationDate)}</b><span>Notified to ${esc(r.SupervisoryAuth)}<br><small class="${r.Within72Hours?"ok":"bad"}">${r.NotificationHours} hours, ${r.Within72Hours?"within":"over"} the 72-hour limit</small></span></li><li><b>${esc(r.ResolutionDate||"Open")}</b><span>${r.Resolved?"Resolved":"Not yet resolved"}<br><small>${r.Resolved?r.ResolutionDays+" days after detection":""}</small></span></li></ol><dl class="kv"><dt>Country</dt><dd>${esc(r.Country)}</dd><dt>Fine issued</dt><dd>${r.FineIssued?eur(r.FineAmountEUR):"No"}</dd></dl>`},
+ ta:id=>{const r=A.find(x=>x.ActionID===id);return `<h2>${esc(r.ActionID)}</h2><p>${esc(r.ArticleBreached)}</p><dl class="kv"><dt>Issued</dt><dd>${esc(r.IssueDate)}</dd><dt>Authority</dt><dd>${esc(r.SupervisoryAuth)}</dd><dt>Country</dt><dd>${esc(r.Country)}</dd><dt>Department</dt><dd>${esc(r.Department)}</dd><dt>Severity</dt><dd>${esc(r.Severity)}</dd><dt>Fine issued</dt><dd>${eur(r.FineAmountEUR)}</dd><dt>Appealed</dt><dd>${r.Appealed?esc(r.AppealOutcome):"No"}</dd><dt>Final amount</dt><dd>${eur(r.FinalAmountEUR)}</dd><dt>Reduction</dt><dd>${eur(r.FineAmountEUR-r.FinalAmountEUR)}</dd></dl>`},
+ tp:id=>{const r=P.find(x=>x.ActivityID===id);const gaps=[];if(r.DPIARequired&&!r.DPIACompleted)gaps.push("DPIA required but not completed (Art. 35)");if(r.CrossBorderTransfer&&!r.TransferMechanism)gaps.push("Cross-border transfer without a recorded mechanism (Chapter V)");if(!r.Compliant)gaps.push("Marked non-compliant at last review");return `<h2>${esc(r.ActivityID)}</h2><p>${esc(r.ActivityName)} · ${esc(r.Department)}</p><dl class="kv"><dt>Data category</dt><dd>${esc(r.DataCategory)}</dd><dt>Lawful basis</dt><dd>${esc(r.LawfulBasis)}</dd><dt>Retention</dt><dd>${r.RetentionYears} years</dd><dt>Third-party sharing</dt><dd>${r.ThirdPartySharing?"Yes":"No"}</dd><dt>Cross-border transfer</dt><dd>${r.CrossBorderTransfer?"Yes":"No"}</dd><dt>Transfer mechanism</dt><dd>${esc(r.TransferMechanism||"–")}</dd><dt>Last review</dt><dd>${esc(r.LastReviewDate)}</dd><dt>Next review</dt><dd>${esc(r.NextReviewDate)}</dd></dl><h3>Gaps</h3><p>${gaps.length?gaps.map(esc).join("<br>"):"None recorded."}</p>`}
+};
+
+function render(){
+ const p=page();$("pgName").textContent=PAGES[p];
+ document.querySelectorAll(".side nav a").forEach(a=>a.getAttribute("href")==="#"+p?a.setAttribute("aria-current","page"):a.removeAttribute("aria-current"));
+ $("view").innerHTML=V[p]();if(V[p].after)V[p].after();K.drawCharts();
+ $("fYear").querySelectorAll("button").forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.v===F.year)));$("fDept").value=F.dept;
+ $("pills").innerHTML=Object.keys(LBL).filter(k=>F[k]).map(k=>`<button type="button" data-clear="${k}">${LBL[k]}: ${esc(F[k].length>22?F[k].slice(0,22)+"…":F[k])}</button>`).join("");
+}
+function setup(depts){
+ $("fYear").innerHTML=[["","All"],["2022","2022"],["2023","2023"],["2024","2024"]].map(([v,l])=>`<button type="button" data-v="${v}">${l}</button>`).join("");
+ $("fDept").insertAdjacentHTML("beforeend",depts.map(d=>`<option>${esc(d)}</option>`).join(""));
+ $("fYear").onclick=e=>{const b=e.target.closest("button");if(b){F.year=b.dataset.v;render()}};
+ $("fDept").onchange=e=>{F.dept=e.target.value;render()};
+ $("reset").onclick=()=>{for(const k in F)F[k]="";render()};
+ $("pills").onclick=e=>{const b=e.target.closest("button");if(b){F[b.dataset.clear]="";render()}};
+ $("view").addEventListener("click",e=>{
+  const b=e.target.closest(".bar,.dk");if(b){const key=b.closest("[data-key]").dataset.key;if(key){F[key]=F[key]===b.dataset.k?"":b.dataset.k;render()}return}
+  const c=e.target.closest("path.cty");if(c){F.country=F.country===c.dataset.k?"":c.dataset.k;render();return}
+  const th=e.target.closest("th[data-sort]");if(th){const t=th.dataset.t,k=th.dataset.sort,s=S.sort[t];S.sort[t]={k,d:s&&s.k===k?-s.d:1};render();return}
+  const m=e.target.closest("[data-more]");if(m){S.shown[m.dataset.more]=(S.shown[m.dataset.more]||25)+25;render();return}
+  const tr=e.target.closest("tr[data-open]");if(tr){$("dbody").innerHTML=D[tr.dataset.open](tr.dataset.id);$("drawer").classList.add("open");$("dx").focus()}
+ });
+ $("view").addEventListener("keydown",e=>{const c=e.target.closest("path.cty");if(c&&(e.key==="Enter"||e.key===" ")){e.preventDefault();c.dispatchEvent(new MouseEvent("click",{bubbles:true}))}});
+ $("dx").onclick=()=>$("drawer").classList.remove("open");addEventListener("keydown",e=>{if(e.key==="Escape")$("drawer").classList.remove("open")});
+ addEventListener("hashchange",render);
+}
+(async()=>{
+ try{
+  const d=await K.load("data.json",$("loading"));
+  B=K.table2rows(d.breaches);Q=K.table2rows(d.dsar);P=K.table2rows(d.pa);A=K.table2rows(d.fines);AU=K.table2rows(d.audit);
+  $("loading").remove();setup(K.table2rows(d.depts).map(r=>r.Department).sort());render();
+  try{GEO=await (await fetch("europe.json")).json();if(page()==="breaches")render()}catch(e){}
+ }catch(e){$("loading").textContent="The data could not be loaded. Open this page from a web server, not as a local file."}
+})();
+addEventListener("claude:export",e=>e.detail.setRows("#tb",fb().map(r=>({Breach:r.BreachID,Detected:r.DetectionDate,Severity:r.Severity,Type:r.BreachType,Department:r.Department,Country:r.Country,"Hours to notify":r.NotificationHours,Subjects:r.SubjectsAffected,Resolved:r.Resolved?"Yes":"No"}))));
+}
+</script>
+</body>
+</html>
